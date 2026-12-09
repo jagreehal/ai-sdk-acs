@@ -1,6 +1,6 @@
 {
   "name": "ai-sdk-acs",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Send every step of a Vercel AI SDK agent to an OWASP Agent Control Standard (ACS) Guardian.",
   "keywords": [
     "ai",
