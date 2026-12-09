@@ -1,0 +1,8 @@
+onlyBuiltDependencies:
+  - esbuild
+
+# Let the AI SDK through the 7-day minimumReleaseAge supply-chain guard: this package is developed
+# against its current release. Every other dependency still honours the freshness window.
+minimumReleaseAgeExclude:
+  - 'ai'
+  - '@ai-sdk/*'

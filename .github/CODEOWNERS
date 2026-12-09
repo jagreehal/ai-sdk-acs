@@ -1,0 +1,8 @@
+# Release-critical paths. Changes here need a review from the owner below.
+
+/.github/workflows/      @jaggitadmin
+/.github/CODEOWNERS      @jaggitadmin
+/package.json            @jaggitadmin
+/pnpm-lock.yaml          @jaggitadmin
+/pnpm-workspace.yaml     @jaggitadmin
+/.changeset/             @jaggitadmin
