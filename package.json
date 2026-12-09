@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",
-    "@opentelemetry/context-async-hooks": "2.12.1",
+    "@opentelemetry/context-async-hooks": "3.1.2",
     "@opentelemetry/sdk-trace-base": "^2.12.1",
     "@types/node": "^26.6.11",
     "ai": "^7.1.3",
