@@ -69,7 +69,27 @@ const { text } = await generateText({
 });
 ```
 
-When the Guardian denies a tool call, the tool doesn't run and the model is told why, so it can take another path. When it denies a user message or a response, the call throws `AcsDeniedError`.
+### Streaming
+
+`agent.stream()` and `streamText` deliver each step after the Guardian approves it. Your app gets a step's text in one piece, and an agent with several steps shows progress between them. To replay approved text word by word, add `smoothStream`:
+
+```ts
+import { smoothStream, streamText } from 'ai';
+
+const result = streamText({
+  model: acs.model(openai('gpt-4o')),
+  tools: acs.tools({ bash, readFile }),
+  prompt: 'Clean up the temp directory',
+  experimental_transform: smoothStream(),
+  onError: ({ error }) => console.error(error),
+});
+```
+
+Use `onError` to handle a denied message or response in a stream. It receives the `AcsDeniedError`.
+
+### Denied steps
+
+When the Guardian denies a tool call, the tool doesn't run and the model is told why, so it can take another path. When it denies a user message or a response, `agent.generate()` and `generateText` throw `AcsDeniedError`.
 
 Set `ACS_GUARDIAN_URL`, `ACS_HMAC_SECRET` and `ACS_HMAC_KEY_ID` to match your Guardian.
 
@@ -95,7 +115,7 @@ Set `ACS_GUARDIAN_URL`, `ACS_HMAC_SECRET` and `ACS_HMAC_KEY_ID` to match your Gu
 | `steps/userMessage` | The same call, before the model sees the message. | `acs.model` |
 | `steps/toolCallRequest` | Before a tool's `execute` runs. | `acs.tools` |
 | `steps/toolCallResult` | After it runs, before the model sees the output. | `acs.tools` |
-| `steps/agentResponse` | The model produced text, before the caller sees it. | `acs.model` |
+| `steps/agentResponse` | The model produced text, files or reasoning, before the caller sees it. | `acs.model` |
 | `steps/turnEnd` | The model answered without calling a tool, or the turn failed. | `acs.model` |
 | `steps/sessionEnd` | `acs.end()`, with the session's decision failures by class. | `acs.end` |
 
@@ -108,7 +128,7 @@ The package handles the wire protocol: the handshake, HMAC-SHA256 signing over R
 | Guardian says | Turn, user message, response | Tool call | Tool result |
 |---|---|---|---|
 | `allow` | Proceeds. | The tool runs. | The output is returned. |
-| `deny`, `ask`, `defer` | `AcsDeniedError` from the agent, `generateText` or `streamText` call. | `AcsDeniedError` in the tool. It doesn't run. | `AcsDeniedError` in the tool. The output is withheld. |
+| `deny`, `ask`, `defer` | `AcsDeniedError` from the agent or `generateText` call, or in `onError` when streaming. | `AcsDeniedError` in the tool. It doesn't run. | `AcsDeniedError` in the tool. The output is withheld. |
 | `modify` | `modified_content` replaces the user message or the response text. Any other shape is a deny. | `parameter_overrides` replace those inputs. Any other shape is a deny. | `modified_content` replaces the output. Any other shape withholds it. |
 | No answer | `AcsDeniedError`, unless `defaultDeny` is `false` and the Guardian didn't negotiate `deny`. | Same. | Same. |
 | Unsigned, altered or mismatched answer | `AcsDeniedError`, always. | Same. | Same. |
@@ -141,7 +161,9 @@ The Guardian's verdict is an `acs.decision` event on the step's span. A step tha
 - A span covers one round trip to the Guardian. The `acs.session` and `acs.turn` spans don't last for the session or the turn.
 - Trace context isn't sent to the Guardian, so its own spans aren't joined to the agent's trace. Join them on `acs.session.id` and `acs.request_id`.
 - It declares the `acs-core` profile in the handshake because it sends every hook that profile requires. The emitted messages are checked against the ACS schemas, signatures and request id rules. Full ACS-Core conformance hasn't been assessed.
-- Streaming is simulated: `streamText` gets the whole response at once, after the Guardian has seen it.
+- Streaming waits for each step's full response, so the first text takes as long as that step plus the Guardian's review.
+- When the Guardian rewrites a response, the package drops its reasoning and raw provider data. A provider that needs the reasoning back with a tool call can reject the next step.
+- Sources and provider-specific content in a response aren't sent to the Guardian.
 - A turn starts at a prompt that ends with a user message. A call that passes a finished conversation without a new user message continues the open turn.
 - A user message the Guardian rewrote stays rewritten on every later request in the session. The model call carries no message ids, so a message is recognised by the conversation leading up to it. Where that can't tell two user messages with the same content apart, the rewrite wins, so a message the Guardian allowed can be shown to the model rewritten.
 - Rewrites live in the session object. A new `acsSession` over an old conversation doesn't have them.

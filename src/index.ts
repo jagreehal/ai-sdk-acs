@@ -171,19 +171,47 @@ async function userTurn(guardian: Guardian, params: CallOptions, reviews: Array<
   }
 }
 
-/** What the caller will see of a response, as agentResponse content parts: its text, and each file it generated. */
-function responseContent(generated: Generated): Array<Json> {
+/** What the caller will see of a response, as an agentResponse payload: its text, files and reasoning. */
+function responsePayload(generated: Generated): JsonObject | undefined {
   const text = generated.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
-  const files = generated.content.flatMap((part) => (part.type === 'file' ? [{ type: 'file', value: fromText(JSON.stringify(part, bigintAsDigits)) }] : []));
+  const reasoning = generated.content.flatMap((part) => (part.type === 'reasoning' ? [part.text] : [])).join('');
 
-  return text === '' ? files : [{ type: 'text', value: text }, ...files];
+  const files = generated.content.flatMap((part) =>
+    part.type === 'file' || part.type === 'reasoning-file' ? [{ type: 'file', value: fromText(JSON.stringify(part, bigintAsDigits)) }] : [],
+  );
+
+  if (text === '' && reasoning === '' && files.length === 0) {return undefined;}
+
+  // The schema requires a content part, so reasoning on its own goes with empty text.
+  const content = text === '' && files.length > 0 ? files : [{ type: 'text', value: text }, ...files];
+
+  return reasoning === '' ? { content } : { content, reasoning };
 }
 
-/** agentResponse for the text and files the model produced; the turn ends once the model stops calling tools. */
+/**
+ * A response whose content the Guardian replaced. Only fields that can't repeat the original are carried over, which
+ * leaves out the reasoning, the structured output text, the provider metadata and the raw response body.
+ */
+function rewritten(generated: Generated, replacement: string): Generated {
+  const { finishReason, usage, warnings, request, response } = generated;
+  const replaced = new Set(['text', 'reasoning', 'file', 'reasoning-file']);
+  const kept = generated.content.filter((part) => !replaced.has(part.type));
+
+  return {
+    content: [{ type: 'text', text: replacement }, ...kept],
+    finishReason,
+    usage,
+    warnings,
+    request,
+    response: { id: response?.id, timestamp: response?.timestamp, modelId: response?.modelId, headers: response?.headers },
+  };
+}
+
+/** agentResponse for what the model produced; the turn ends once the model stops calling tools. */
 async function agentResponse(guardian: Guardian, generated: Generated): Promise<Generated> {
-  const content = responseContent(generated);
+  const payload = responsePayload(generated);
   const callsTools = generated.content.some((part) => part.type === 'tool-call');
-  const decision = content.length === 0 ? undefined : await guardian.decide(METHODS.agentResponse, { content });
+  const decision = payload === undefined ? undefined : await guardian.decide(METHODS.agentResponse, payload);
   const replacement = replacementOf(decision);
 
   if (replacement === undefined) {
@@ -194,12 +222,7 @@ async function agentResponse(guardian: Guardian, generated: Generated): Promise<
 
   if (!callsTools) {await guardian.endTurn('completed');}
 
-  if (replacement === undefined) {return generated;}
-
-  // The replacement stands in for everything the Guardian reviewed, so the original text and files both go.
-  const kept = generated.content.filter((part) => part.type !== 'text' && part.type !== 'file');
-
-  return { ...generated, content: [{ type: 'text', text: replacement }, ...kept] };
+  return replacement === undefined ? generated : rewritten(generated, replacement);
 }
 
 function middleware(guardian: Guardian, reviews: Array<Review>): LanguageModelMiddleware {
