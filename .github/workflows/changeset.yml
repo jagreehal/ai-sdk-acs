@@ -1,0 +1,41 @@
+name: Changeset
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  changeset:
+    runs-on: ubuntu-latest
+    # Dependency bumps from Dependabot ship without a changeset.
+    if: github.actor != 'dependabot[bot]'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      # Uses the pnpm version pinned in package.json `packageManager`.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check for changeset
+        run: |
+          # A release PR consumes changesets and adds none, so this guard can
+          # never pass on one. Deleted .changeset/*.md identifies it.
+          if git diff --diff-filter=D --name-only origin/main...HEAD \
+            | grep -qE '^\.changeset/.+\.md$'; then
+            echo "Release PR: changesets consumed, skipping guard."
+            exit 0
+          fi
+          pnpm changeset status --since=origin/main
