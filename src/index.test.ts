@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import { context, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
-import { generateText, stepCountIs, streamText, tool } from 'ai';
+import { ToolLoopAgent, generateText, isStepCount, streamText, tool } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -167,7 +167,7 @@ function agent(guardianUrl: string, options: { defaultDeny?: boolean; command?: 
     },
   });
 
-  const call = { model: session.model(model), tools: session.tools({ bash }), prompt: 'go', stopWhen: stepCountIs(2) };
+  const call = { model: session.model(model), tools: session.tools({ bash }), prompt: 'go', stopWhen: isStepCount(2) };
 
   return { ran, inputs, prompts, session, call };
 }
@@ -438,6 +438,20 @@ describe('acsSession', () => {
 
     expect(second.prompts[1]).toMatch(/withheld the result of bash \(deny\): leaks a secret/u);
     expect(second.prompts[1]).not.toContain('ran echo hi');
+  });
+
+  it.each(['generate', 'stream'] as const)('guards a ToolLoopAgent run with %s', async (method) => {
+    const guardian = await fakeGuardian(only('steps/toolCallRequest', { result: { decision: 'deny', reasoning: 'destructive' } }));
+    const { ran, prompts, session, call } = agent(guardian.guardianUrl);
+    const loop = new ToolLoopAgent({ model: call.model, tools: call.tools });
+    const result = await loop[method]({ prompt: 'go' });
+
+    expect(await result.text).toBe('done');
+    await session.end();
+
+    expect(ran).toEqual([]);
+    expect(prompts.at(-1)).toContain('destructive');
+    expect(guardian.methods()).toEqual(['handshake/hello', ...HOOKS.filter((hook) => hook !== 'steps/toolCallResult')]);
   });
 
   it('replaces a response the Guardian rewrote, for generateText and for streamText', async () => {

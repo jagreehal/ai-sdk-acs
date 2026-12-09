@@ -12,7 +12,7 @@ With ACS, your security team runs one policy service, the Guardian, and your age
 - **Review before action.** The Guardian can stop a tool call before it runs, redact a message before the model reads it, and hold back a response before your caller sees it.
 - **Secure by default.** A step proceeds on a signed answer from your Guardian. You can opt in to proceeding when the Guardian is offline.
 - **Traceable.** You get an OpenTelemetry span per step, with the Guardian's verdict on it.
-- **Two wrappers to add.** Wrap your model and your tools, and keep your `generateText` and `streamText` calls.
+- **Two wrappers to add.** Wrap your model and your tools, and keep the rest of your agent code.
 
 ## Setup
 
@@ -33,28 +33,43 @@ npx skills add jagreehal/ai-sdk-acs
 ## Usage
 
 ```ts
-import { generateText, stepCountIs } from 'ai';
+import { ToolLoopAgent } from 'ai';
 import { openai } from '@ai-sdk/openai';
 import { acsSession } from 'ai-sdk-acs';
 
-// 1. Open a session with the Guardian. One session per conversation.
+// 1. Open a session with the Guardian.
 const acs = acsSession({ agentId: 'billing-agent' });
 
+// 2. Wrap the model and the tools.
+const agent = new ToolLoopAgent({
+  model: acs.model(openai('gpt-4o')),
+  tools: acs.tools({ bash, readFile }),
+});
+
 try {
-  // 2. Wrap the model and the tools.
-  const { text } = await generateText({
-    model: acs.model(openai('gpt-4o')),
-    tools: acs.tools({ bash, readFile }),
-    stopWhen: stepCountIs(5),
-    prompt: 'Clean up the temp directory',
-  });
+  const { text } = await agent.generate({ prompt: 'Clean up the temp directory' });
 } finally {
   // 3. Close the session.
   await acs.end();
 }
 ```
 
-When the Guardian denies a tool call, the tool doesn't run and the model is told why, so it can take another path. When it denies a user message or a response, `generateText` throws `AcsDeniedError`.
+An ACS session covers one conversation. Create the session and its agent together for each conversation, and reuse both for every turn in it.
+
+The same wrappers work with `generateText` and `streamText`:
+
+```ts
+import { generateText, isStepCount } from 'ai';
+
+const { text } = await generateText({
+  model: acs.model(openai('gpt-4o')),
+  tools: acs.tools({ bash, readFile }),
+  stopWhen: isStepCount(5),
+  prompt: 'Clean up the temp directory',
+});
+```
+
+When the Guardian denies a tool call, the tool doesn't run and the model is told why, so it can take another path. When it denies a user message or a response, the call throws `AcsDeniedError`.
 
 Set `ACS_GUARDIAN_URL`, `ACS_HMAC_SECRET` and `ACS_HMAC_KEY_ID` to match your Guardian.
 
@@ -93,7 +108,7 @@ The package handles the wire protocol: the handshake, HMAC-SHA256 signing over R
 | Guardian says | Turn, user message, response | Tool call | Tool result |
 |---|---|---|---|
 | `allow` | Proceeds. | The tool runs. | The output is returned. |
-| `deny`, `ask`, `defer` | `AcsDeniedError` from `generateText` or `streamText`. | `AcsDeniedError` in the tool. It doesn't run. | `AcsDeniedError` in the tool. The output is withheld. |
+| `deny`, `ask`, `defer` | `AcsDeniedError` from the agent, `generateText` or `streamText` call. | `AcsDeniedError` in the tool. It doesn't run. | `AcsDeniedError` in the tool. The output is withheld. |
 | `modify` | `modified_content` replaces the user message or the response text. Any other shape is a deny. | `parameter_overrides` replace those inputs. Any other shape is a deny. | `modified_content` replaces the output. Any other shape withholds it. |
 | No answer | `AcsDeniedError`, unless `defaultDeny` is `false` and the Guardian didn't negotiate `deny`. | Same. | Same. |
 | Unsigned, altered or mismatched answer | `AcsDeniedError`, always. | Same. | Same. |
