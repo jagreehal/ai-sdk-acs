@@ -18,18 +18,18 @@ Read `node_modules/ai-sdk-acs/README.md` and `node_modules/ai-sdk-acs/dist/index
 ## The Whole API
 
 ```ts
-import { generateText, stepCountIs } from 'ai';
+import { ToolLoopAgent } from 'ai';
 import { acsSession, AcsDeniedError } from 'ai-sdk-acs';
 
 const acs = acsSession({ agentId: 'billing-agent' });
 
+const agent = new ToolLoopAgent({
+  model: acs.model(model),
+  tools: acs.tools({ bash, readFile }),
+});
+
 try {
-  const { text } = await generateText({
-    model: acs.model(model),
-    tools: acs.tools({ bash, readFile }),
-    stopWhen: stepCountIs(5),
-    prompt,
-  });
+  const { text } = await agent.generate({ prompt });
 } catch (error) {
   if (error instanceof AcsDeniedError) {
     // The Guardian blocked the turn, the user message or the response.
@@ -41,6 +41,8 @@ try {
 }
 ```
 
+The wrappers also work with `generateText` and `streamText`. Prefer `ToolLoopAgent`, which the AI SDK docs recommend for most agents.
+
 - `acsSession(options)` opens one ACS session.
 - `acs.model(model)` sends `turnStart`, `userMessage`, `agentResponse` and `turnEnd`.
 - `acs.tools(tools)` sends `toolCallRequest` before a tool runs and `toolCallResult` before the model sees its output.
@@ -50,10 +52,10 @@ try {
 ## Rules That Matter
 
 1. **Wrap both.** Use `acs.model` and `acs.tools` from the same session. Wrapping only one leaves the other half of the agent unguarded.
-2. **One session per conversation.** Create the session once and reuse it for every `generateText` or `streamText` call in that conversation. Rewrites the Guardian made to earlier user messages live in the session object, so a new session over an old conversation loses them.
+2. **One session per conversation.** Create the session and its `ToolLoopAgent` together, for example in a `createAgent()` function, and reuse both for every turn in that conversation. An agent defined once at module level would put every user's conversation in the same ACS session. The session also holds the Guardian's rewrites of earlier user messages.
 3. **Always call `acs.end()`**, in a `finally` block.
 4. **Keep the default deny.** `defaultDeny` is `true`. Do not set it to `false`, or `ACS_DEFAULT_DENY=0`, to make an error go away. That lets steps run when the Guardian can't be reached. Change it only when the developer asks for fail-open behaviour.
-5. **A denied tool does not throw to the caller.** The tool gets an `AcsDeniedError`, which the AI SDK reports to the model as a tool error, so the model can take another path. Only a blocked turn, user message or response throws from `generateText` itself.
+5. **A denied tool does not throw to the caller.** The tool gets an `AcsDeniedError`, which the AI SDK reports to the model as a tool error, so the model can take another path. Only a blocked turn, user message or response throws from the agent, `generateText` or `streamText` call.
 6. **Tools without `execute`** (provider-executed and client-side tools) pass through unguarded. Tell the developer when their agent has any.
 7. **Never put the secret in source.** It comes from `ACS_HMAC_SECRET`.
 
