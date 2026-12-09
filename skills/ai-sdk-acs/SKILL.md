@@ -55,7 +55,7 @@ The wrappers also work with `generateText` and `streamText`. Prefer `ToolLoopAge
 2. **One session per conversation.** Create the session and its `ToolLoopAgent` together, for example in a `createAgent()` function, and reuse both for every turn in that conversation. An agent defined once at module level would put every user's conversation in the same ACS session. The session also holds the Guardian's rewrites of earlier user messages.
 3. **Always call `acs.end()`**, in a `finally` block.
 4. **Keep the default deny.** `defaultDeny` is `true`. Do not set it to `false`, or `ACS_DEFAULT_DENY=0`, to make an error go away. That lets steps run when the Guardian can't be reached. Change it only when the developer asks for fail-open behaviour.
-5. **A denied tool does not throw to the caller.** The tool gets an `AcsDeniedError`, which the AI SDK reports to the model as a tool error, so the model can take another path. Only a blocked turn, user message or response throws from the agent, `generateText` or `streamText` call.
+5. **A denied tool does not throw to the caller.** The tool gets an `AcsDeniedError`, which the AI SDK reports to the model as a tool error, so the model can take another path. Only a blocked turn, user message or response throws from `agent.generate()` or `generateText`. When streaming, read the `AcsDeniedError` in `onError`; awaiting `result.text` rejects with a generic AI SDK error.
 6. **Tools without `execute`** (provider-executed and client-side tools) pass through unguarded. Tell the developer when their agent has any.
 7. **Never put the secret in source.** It comes from `ACS_HMAC_SECRET`.
 
@@ -85,7 +85,7 @@ Each step is also an OpenTelemetry span (tracer `ai-sdk-acs`) with an `acs.decis
 
 ## Limits to Tell the Developer About
 
-- `streamText` is simulated: the whole response arrives at once, after the Guardian has seen it.
+- Streaming delivers each step's text in one piece, after the Guardian approves it. Add `smoothStream()` to replay it word by word.
 - A tool that throws sends no `toolCallResult`.
 - MCP tools are guarded as ordinary tools.
 

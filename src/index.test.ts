@@ -132,6 +132,27 @@ const usage = {
 
 const file = { type: 'file', mediaType: 'text/plain', data: { type: 'data', data: 'c2VjcmV0' } } as const;
 
+type Content = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>['content'];
+
+/** A model that reasons about a secret and repeats it in every field a provider can return. */
+const thinking = (
+  content: Content = [
+    { type: 'reasoning', text: 'SECRET is in the file' },
+    { type: 'text', text: 'the answer is SECRET' },
+  ],
+) =>
+  new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content,
+      structuredOutputText: 'SECRET',
+      providerMetadata: { test: { logprobs: 'SECRET' } },
+      response: { id: 'r', body: 'SECRET' },
+      finishReason: { unified: 'stop', raw: undefined },
+      usage,
+      warnings: [],
+    }),
+  });
+
 /** One agent turn: the model calls bash once, then answers 'done'. Returns what ran and what the model was sent. */
 function agent(guardianUrl: string, options: { defaultDeny?: boolean; command?: string; fromEnv?: boolean; extra?: JsonObject; file?: boolean } = {}) {
   const ran: Array<string> = [];
@@ -460,6 +481,62 @@ describe('acsSession', () => {
 
     expect((await generateText(agent(guardian.guardianUrl).call)).text).toBe('[redacted]');
     expect(await streamText(agent(guardian.guardianUrl).call).text).toBe('[redacted]');
+  });
+
+  it('sends reasoning to the Guardian with the response', async () => {
+    const guardian = await fakeGuardian();
+    const session = acsSession({ guardianUrl: guardian.guardianUrl, secret, keyId });
+
+    await generateText({ model: session.model(thinking()), prompt: 'go' });
+
+    const sent = guardian.seen.find((request) => request.method === 'steps/agentResponse');
+
+    expect(sent?.params.payload).toEqual({ content: [{ type: 'text', value: 'the answer is SECRET' }], reasoning: 'SECRET is in the file' });
+  });
+
+  it('reviews reasoning that arrives without text', async () => {
+    const guardian = await fakeGuardian(only('steps/agentResponse', { result: { decision: 'deny', reasoning: 'leaks a secret' } }));
+    const session = acsSession({ guardianUrl: guardian.guardianUrl, secret, keyId });
+    const model = thinking([{ type: 'reasoning', text: 'SECRET' }]);
+
+    await expect(generateText({ model: session.model(model), prompt: 'go' })).rejects.toThrow(/blocked the agent response/u);
+  });
+
+  it('keeps nothing of the original in a response the Guardian rewrote', async () => {
+    const guardian = await fakeGuardian(only('steps/agentResponse', rewrite('[redacted]')));
+    const session = acsSession({ guardianUrl: guardian.guardianUrl, secret, keyId });
+    const model = session.model(thinking());
+    const result = await generateText({ model, prompt: 'go' });
+    const parts = [];
+
+    for await (const part of streamText({ model, prompt: 'go' }).stream) {parts.push(part);}
+
+    expect(result.text).toBe('[redacted]');
+    expect(JSON.stringify(result.steps)).not.toContain('SECRET');
+    expect(JSON.stringify(parts)).toContain('[redacted]');
+    expect(JSON.stringify(parts)).not.toContain('SECRET');
+  });
+
+  it('reports a denied response as a stream error, before any text', async () => {
+    const guardian = await fakeGuardian(only('steps/agentResponse', { result: { decision: 'deny', reasoning: 'leaks a secret' } }));
+    const session = acsSession({ guardianUrl: guardian.guardianUrl, secret, keyId });
+    const errors: Array<unknown> = [];
+
+    const result = streamText({
+      model: session.model(thinking()),
+      prompt: 'go',
+      onError: ({ error }) => {
+        errors.push(error);
+      },
+    });
+
+    const chunks = [];
+
+    for await (const chunk of result.textStream) {chunks.push(chunk);}
+
+    expect(chunks).toEqual([]);
+    expect(errors).toEqual([expect.any(AcsDeniedError)]);
+    await expect(result.text).rejects.toThrow('No output generated');
   });
 
   it('sends a response that is only a file to the Guardian, and replaces it when told to', async () => {
