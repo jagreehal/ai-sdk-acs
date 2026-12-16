@@ -28,8 +28,8 @@ importers:
         specifier: 7.1.4
         version: 7.1.4(zod@4.6.7)
       auto-anti-slop:
-        specifier: 0.2.1
-        version: 0.2.1(eslint@10.16.0)(oxlint@1.96.0)(tsrs@7.1.0-rc.4)
+        specifier: 0.3.1
+        version: 0.3.1(eslint@10.16.0)(oxlint@1.96.0)(tsrs@7.1.0-rc.4)
       oxlint:
         specifier: 1.96.0
         version: 1.96.0
@@ -922,8 +922,8 @@ packages:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
     engines: {node: '>=12'}
 
-  auto-anti-slop@0.2.1:
-    resolution: {integrity: sha512-6grxFlK6VNIsyxlzEkd87H/j9GAO78H5U5P1+opwwN7Y78AV1OXn7us/YD9F9lzllGRVn4qVALls0+gZ09/z9Q==}
+  auto-anti-slop@0.3.1:
+    resolution: {integrity: sha512-J+N911q85Kfwbp52GkbLzQ6ni1qodUbr0ToKPDThIaQx9QaaitTo7sTwXT987B864xEW4FSWbRbcz+zaa+C17w==}
     engines: {node: '>=24.0.0'}
     hasBin: true
     peerDependencies:
@@ -933,10 +933,6 @@ packages:
   balanced-match@4.0.4:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
-
-  brace-expansion@5.1.2:
-    resolution: {integrity: sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==}
-    engines: {node: 20 || >=22}
 
   brace-expansion@5.1.4:
     resolution: {integrity: sha512-67xbBmHsLUybwUsV3GakzDq/IcaE7bdwqj3BVasf47RkxthHS8jWUTDVydoODGiIUJbsgqDlII9SAIA83YlfHQ==}
@@ -2290,7 +2286,7 @@ snapshots:
 
   assertion-error@2.0.1: {}
 
-  auto-anti-slop@0.2.1(eslint@10.16.0)(oxlint@1.96.0)(tsrs@7.1.0-rc.4):
+  auto-anti-slop@0.3.1(eslint@10.16.0)(oxlint@1.96.0)(tsrs@7.1.0-rc.4):
     dependencies:
       eslint-plugin-no-only-tests: 3.4.0
       eslint-plugin-sonarjs: 4.2.2(eslint@10.16.0)
@@ -2300,10 +2296,6 @@ snapshots:
       - eslint
 
   balanced-match@4.0.4: {}
-
-  brace-expansion@5.1.2:
-    dependencies:
-      balanced-match: 4.0.4
 
   brace-expansion@5.1.4:
     dependencies:
@@ -2650,7 +2642,7 @@ snapshots:
 
   minimatch@10.2.6:
     dependencies:
-      brace-expansion: 5.1.2
+      brace-expansion: 5.1.4
 
   minimatch@11.0.13:
     dependencies:
