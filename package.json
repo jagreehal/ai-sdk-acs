@@ -62,7 +62,7 @@
     "@types/node": "26.6.11",
     "ai": "7.1.4",
     "auto-anti-slop": "0.2.1",
-    "oxlint": "1.96.0",
+    "oxlint": "1.97.0",
     "tsrs": "7.1.0-rc.1",
     "tsup": "9.0.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
