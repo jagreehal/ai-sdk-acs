@@ -59,7 +59,7 @@
     "@changesets/cli": "3.1.0",
     "@opentelemetry/context-async-hooks": "3.1.2",
     "@opentelemetry/sdk-trace": "3.1.2",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "ai": "7.1.4",
     "auto-anti-slop": "0.3.1",
     "oxlint": "1.96.0",
