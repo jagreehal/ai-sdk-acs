@@ -60,7 +60,7 @@
     "@opentelemetry/context-async-hooks": "3.1.2",
     "@opentelemetry/sdk-trace": "3.1.2",
     "@types/node": "26.6.11",
-    "ai": "7.1.4",
+    "ai": "7.1.15",
     "auto-anti-slop": "0.3.1",
     "oxlint": "1.96.0",
     "tsrs": "7.1.0-rc.4",
